@@ -19,7 +19,7 @@ impl Palette {
 }
 
 #[derive(Clone, PartialEq)]
-enum Step { Home, Look, Get(f32), Opening, Open, Ask(String), Already, Failed { why: String, crash: bool } }
+enum Step { Home, Look, Get(f32), Opening, Open, Done, Ask(String), Already, Failed { why: String, crash: bool } }
 #[derive(Clone)]
 struct Row { app: App, now: Option<String>, new: Option<Result<String, String>> }
 /// Versión nueva del propio launcher: cuál, cuánto lleva bajado y qué falló.
@@ -33,21 +33,26 @@ fn look(ctx: egui::Context, s: Arc<Mutex<Shared>>) {
     if !only() { let (s, ctx) = (s.clone(), ctx.clone()); std::thread::spawn(move || { if let Some(m) = own_update() { let mut l = s.lock().unwrap(); if l.fresh.is_none() { l.fresh = Some(Fresh { m, part: None, why: String::new() }); } drop(l); ctx.request_repaint(); } }); }
     std::thread::spawn(move || {
         let fill = |apps: Vec<App>| { let mut l = s.lock().unwrap(); let old = std::mem::take(&mut l.rows); l.rows = apps.into_iter().map(|app| { let new = old.iter().find(|r| r.app.id == app.id).and_then(|r| r.new.clone()); Row { now: Place::new(app.clone()).installed().map(|i| i.version), app, new } }).collect(); drop(l); ctx.request_repaint(); };
+        // Lo instalado con un launcher anterior también recibe su icono.
+        if !only() { for a in known().apps { let p = Place::new(a); if p.installed().is_some() && p.running().is_none() && let Err(e) = p.settle() { eprintln!("launcher: {e}"); } } }
         fill(known().apps); if let Ok(c) = catalog() { fill(c.apps); } let apps: Vec<App> = s.lock().unwrap().rows.iter().map(|r| r.app.clone()).collect();
         std::thread::scope(|t| for app in apps { let (s, ctx) = (&s, &ctx); t.spawn(move || { let r = Place::new(app.clone()).check().and_then(|m| if m.files.contains_key(hz404_launcher::PLATFORM) { Ok(m.version) } else { Err("Todavía no está para este sistema".into()) }); if let Some(x) = s.lock().unwrap().rows.iter_mut().find(|x| x.app.id == app.id) { x.new = Some(r); } ctx.request_repaint(); }); });
     });
 }
-fn work(app: App, ctx: egui::Context, s: Arc<Mutex<Shared>>, leave: Arc<AtomicBool>, busy: Arc<AtomicBool>, look: bool, agreed: bool) {
+fn work(app: App, ctx: egui::Context, s: Arc<Mutex<Shared>>, leave: Arc<AtomicBool>, busy: Arc<AtomicBool>, look: bool, agreed: bool, stay: bool) {
     if busy.swap(true, Relaxed) { return; } leave.store(false, Relaxed);
     std::thread::spawn(move || {
         let name = app.name.clone(); let p = Place::new(app); let set = |v: Step| { s.lock().unwrap().step = v; ctx.request_repaint(); }; let refresh = || { let i = p.installed(); let mut l = s.lock().unwrap(); l.can_back = i.as_ref().is_some_and(|i| i.before.is_some()); l.now = i.map(|i| i.version); }; refresh();
-        let mut found = None; let mut trouble = None;
+        let first = p.installed().is_none(); let mut found = None; let mut trouble = None;
         if look { set(Step::Look); match p.check() { Ok(m) => { match p.pending(&m) { Ok(Some(_)) if !agreed && let Some(state) = p.running() => { s.lock().unwrap().new = Some(m.clone()); set(Step::Ask(state)); busy.store(false, Relaxed); return; }
             Ok(Some(f)) => { s.lock().unwrap().new = Some(m.clone()); set(Step::Get(0.0)); let r = p.install(&m, f, &|k| { set(Step::Get(k)); !leave.load(Relaxed) }); if let Err(e) = r { trouble = Some(e); } refresh(); } Ok(None) => {} Err(e) => trouble = Some(e) } found = Some(m); } Err(e) => trouble = Some(e) } }
         // Primero se baja y solo entonces se cierra: si falla la descarga, la app sigue abierta.
         if p.running().is_some() { if agreed && trouble.is_none() { if let Err(e) = p.close() { set(Step::Failed { why: e, crash: false }); busy.store(false, Relaxed); return; } } else if agreed { set(Step::Failed { why: trouble.unwrap_or_default(), crash: false }); busy.store(false, Relaxed); return; } else { p.show(); set(Step::Already); std::thread::sleep(Duration::from_millis(1800)); std::process::exit(0); } }
         // Sin red o con la descarga a medias, se abre lo que ya hay.
         if p.installed().is_none() { set(Step::Failed { why: trouble.unwrap_or("No hay nada instalado.".into()), crash: false }); busy.store(false, Relaxed); return; }
+        // Queda en el sistema con su icono. La primera vez no se abre sola: la persona decide.
+        if !only() && let Err(e) = p.settle() { eprintln!("launcher: {e}"); if first && stay { set(Step::Failed { why: e, crash: false }); busy.store(false, Relaxed); return; } }
+        if first && stay { set(Step::Done); busy.store(false, Relaxed); return; }
         set(Step::Opening); match p.start() { Err(e) => set(Step::Failed { why: e, crash: true }), Ok(mut c) => { let t = Instant::now(); let mut died = false; while t.elapsed() < Duration::from_millis(2500) { if let Ok(Some(x)) = c.try_wait() { died = !x.success(); break; } std::thread::sleep(Duration::from_millis(80)); }
             if died { set(Step::Failed { why: format!("{name} se cerró nada más abrirse."), crash: true }); } else { /* El de «Solo 404 Hz» se renueva con ella; HelloScript Launcher avisa en su lista. */ if only() && let Some(m) = found && let Err(e) = p.renew(&m) { eprintln!("lanzador: {e}"); } set(Step::Open); std::thread::sleep(Duration::from_millis(400)); std::process::exit(0); } } }
         busy.store(false, Relaxed);
@@ -81,7 +86,7 @@ fn button_colored(ui: &mut Ui, q: Rect, s: &str, main: bool, accent: Color32, pa
 
 fn color(a: &App) -> Color32 { let c = unhex(&a.color).filter(|c| c.len() == 3).unwrap_or(vec![0xff, 0x95, 0x76]); Color32::from_rgb(c[0], c[1], c[2]) }
 impl Launcher {
-    fn go(&mut self, ctx: &egui::Context, look: bool) { work(self.app.clone(), ctx.clone(), self.s.clone(), self.leave.clone(), self.busy.clone(), look, self.agreed); }
+    fn go(&mut self, ctx: &egui::Context, look: bool) { work(self.app.clone(), ctx.clone(), self.s.clone(), self.leave.clone(), self.busy.clone(), look, self.agreed, !self.direct && !only()); }
     /// Aviso de que el propio launcher tiene versión nueva. Al actualizar, se cierra y vuelve a abrirse.
     fn fresh(&mut self, ui: &mut Ui, pal: &Palette) -> bool {
         let Some(f) = self.s.lock().unwrap().fresh.clone() else { return false }; let q = ui.max_rect(); let r = Rect::from_min_max(pos2(q.left() + 20.0, q.top() + 66.0), pos2(q.right() - 20.0, q.top() + 108.0)); let p = ui.painter().clone();
@@ -164,7 +169,7 @@ impl eframe::App for Launcher {
         let name = self.app.name.clone(); if step == Step::Home { self.list(ui, &pal); self.foot(ui, &step, &pal); return; } let t = ui.input(|i| i.time) as f32; let c = q.center().x; let mid = q.top() + 92.0; let moving = !matches!(step, Step::Failed { .. });
         for (k, col) in [color(&self.app), pal.mint].iter().enumerate() { let at = |i: usize| -> Pos2 { let u = i as f32 / 90.0; let env = (u * std::f32::consts::PI).sin().powi(2); pos2(q.left() + u * q.width(), mid + (u * 15.0 + t * if k == 0 { 1.4 } else { -1.4 } + k as f32 * 1.7).sin() * env * 34.0) }; for i in 0..90 { let (a, b) = (at(i), at(i + 1)); let far = (((a.x - c).abs() - 110.0) / 90.0).clamp(0.0, 1.0); if far > 0.0 { p.line_segment([a, b], Stroke::new(1.8, col.gamma_multiply(0.65 * far))); } } }
         let (one, two) = name.split_once(' ').unwrap_or((&name, "")); let size = (13.0 * 56.0 / name.chars().count().max(1) as f32).min(56.0); let a = p.layout_no_wrap(one.into(), bold(size), pal.ink); let b = p.layout_no_wrap(two.into(), bold(size), color(&self.app)); let w = a.size().x + 14.0 + b.size().x; let y = mid - a.size().y / 2.0; let bx = c - w / 2.0 + a.size().x + 14.0; p.galley(pos2(c - w / 2.0, y), a, pal.ink); p.galley(pos2(bx, y), b, pal.coral);
-        let title = match &step { Step::Home => String::new(), Step::Look => "Buscando actualizaciones".into(), Step::Get(_) => match (&new, &now) { (Some(m), Some(_)) => format!("Actualizando a la versión {}", m.version), (Some(m), None) => format!("Instalando la versión {}", m.version), _ => "Descargando".into() }, Step::Opening | Step::Open => format!("Abriendo {name}"), Step::Already => format!("{name} ya está abierta"), Step::Ask(_) => format!("Hay una versión nueva: {}", new.as_ref().map_or("", |m| &m.version)), Step::Failed { why, .. } => why.clone() };
+        let title = match &step { Step::Home => String::new(), Step::Look => "Buscando actualizaciones".into(), Step::Get(_) => match (&new, &now) { (Some(m), Some(_)) => format!("Actualizando a la versión {}", m.version), (Some(m), None) => format!("Instalando la versión {}", m.version), _ => "Descargando".into() }, Step::Opening | Step::Open => format!("Abriendo {name}"), Step::Already => format!("{name} ya está abierta"), Step::Done => format!("{name} quedó instalada"), Step::Ask(_) => format!("Hay una versión nueva: {}", new.as_ref().map_or("", |m| &m.version)), Step::Failed { why, .. } => why.clone() };
         let g = p.layout(title, bold(15.0), pal.ink, q.width() - 60.0); p.galley(pos2(c - g.size().x / 2.0, q.top() + 168.0), g, pal.ink);
         let bar = Rect::from_min_size(pos2(q.left() + 50.0, q.top() + 206.0), vec2(q.width() - 100.0, 8.0));
         match &step {
@@ -185,6 +190,8 @@ impl eframe::App for Launcher {
             // Al abrir, la app puede tapar esta ventana y dejar de dibujarse: la cierra el hilo de trabajo.
             Step::Look | Step::Opening | Step::Open => { p.rect_filled(bar, 4.0, pal.well); let k = (t * 0.7).fract(); let x = bar.left() + (bar.width() + 90.0) * k - 90.0; p.with_clip_rect(bar).rect_filled(Rect::from_min_size(pos2(x, bar.top()), vec2(90.0, 8.0)), 4.0, pal.mint); }
             Step::Home | Step::Already => {}
+            Step::Done => { let y = q.top() + 208.0; p.text(pos2(c, y), Align2::CENTER_CENTER, if cfg!(windows) { "Está en Inicio y en el escritorio, con su propio icono." } else if cfg!(target_os = "macos") { "Está en la carpeta Aplicaciones de tu usuario." } else { "Está en tu menú de apps, con su propio icono." }, font(12.5), pal.dim); p.text(pos2(c, y + 18.0), Align2::CENTER_CENTER, "Ábrela desde ahí cuando quieras, sin el launcher.", font(12.5), pal.dim);
+                if button(ui, Rect::from_min_size(pos2(c - 186.0, y + 48.0), vec2(180.0, 36.0)), "Ver los proyectos", false, &pal) { self.home(&ctx); return; } if button(ui, Rect::from_min_size(pos2(c + 6.0, y + 48.0), vec2(180.0, 36.0)), "Abrir ahora", true, &pal) { self.go(&ctx, false); } }
             Step::Ask(state) => { let y = q.top() + 204.0; p.text(pos2(c, y), Align2::CENTER_CENTER, format!("{name} está abierta. Para actualizarla hay que cerrarla;"), font(12.5), pal.dim); p.text(pos2(c, y + 18.0), Align2::CENTER_CENTER, "después volverá a abrirse sola.", font(12.5), pal.dim); let warn = match state.as_str() { "sonando" => "Hay música sonando: se cortará.", "grabando" => "Estás grabando: la grabación se guardará y terminará ahí.", _ => "Lo que tienes guardado se queda como está." }; p.text(pos2(c, y + 42.0), Align2::CENTER_CENTER, warn, font(12.5), if state == "quieta" { pal.dim } else { pal.coral });
                 if button(ui, Rect::from_min_size(pos2(c - 186.0, y + 64.0), vec2(180.0, 36.0)), "Ahora no", false, &pal) { if self.direct { std::process::exit(0); } self.home(&ctx); return; } if button(ui, Rect::from_min_size(pos2(c + 6.0, y + 64.0), vec2(180.0, 36.0)), "Actualizar", true, &pal) { self.s.lock().unwrap().step = Step::Get(0.0); self.agreed = true; self.go(&ctx, true); } }
             Step::Failed { crash, .. } => { let y = q.top() + 226.0; let back = *crash && can_back; let r1 = Rect::from_min_size(pos2(if back { c - 206.0 } else { c - 100.0 }, y), vec2(200.0, 36.0)); if button(ui, r1, "Reintentar", true, &pal) { self.go(&ctx, true); } if back && button(ui, Rect::from_min_size(pos2(c + 6.0, y), vec2(200.0, 36.0)), "Volver a la anterior", false, &pal) { match Place::new(self.app.clone()).back() { Ok(()) => { self.agreed = false; self.go(&ctx, false) } Err(e) => self.s.lock().unwrap().step = Step::Failed { why: e, crash: false } } } }
@@ -209,6 +216,11 @@ fn asked() -> Option<App> { let a: Vec<String> = std::env::args().collect(); mat
 fn main() -> eframe::Result {
     // La app pregunta con --hay si salió algo nuevo, y con --actualizar llega ya con el permiso de la persona.
     if std::env::args().any(|a| a == "--hay") { let p = Place::new(asked().unwrap_or_else(App::main)); if let Ok(m) = p.check() && let Ok(Some(_)) = p.pending(&m) { println!("{}", m.version); for n in m.notes.iter().take(4) { println!("{}", n.replace('\n', " ")); } } return Ok(()); }
+    // Sin ventana: --instalar ID y --quitar ID.
+    let a: Vec<String> = std::env::args().collect(); if let Some(i) = a.iter().position(|x| x == "--instalar" || x == "--quitar") {
+        let r = known().apps.into_iter().find(|x| a.get(i + 1) == Some(&x.id)).ok_or("No conozco ese proyecto.".to_string()).and_then(|x| { let p = Place::new(x); if a[i] == "--quitar" { return p.remove(); } let m = p.check()?; if let Some(f) = p.pending(&m)? { p.install(&m, f, &|_| true)?; } p.settle() });
+        if let Err(e) = r { eprintln!("{e}"); std::process::exit(1); } return Ok(());
+    }
     let app = asked(); let agreed = std::env::args().any(|a| a == "--actualizar");
     let size = [560.0, 390.0]; let icon = eframe::icon_data::from_png_bytes(include_bytes!("../icono.png")).unwrap_or_default();
     let v = egui::ViewportBuilder::default().with_title(if only() { "404 Hz Launcher" } else { "HelloScript Launcher" }).with_app_id(if only() { "404hz-launcher" } else { "helloscript" }).with_inner_size(size).with_min_inner_size(size).with_max_inner_size(size).with_resizable(false).with_icon(icon);

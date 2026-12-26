@@ -1,6 +1,6 @@
 # HelloScript Launcher
 
-Todos los proyectos de Ivi Olivos en una sola app: los instala, los actualiza y los abre. Los proyectos nuevos aparecen solos, y el launcher también avisa cuando él mismo tiene versión nueva.
+Todos los proyectos de Ivi Olivos en una sola app: los instala con su propio icono, los actualiza y los abre. Una vez instalados, también se abren directamente, sin pasar por el launcher. Los proyectos nuevos aparecen solos, y el launcher también avisa cuando él mismo tiene versión nueva.
 
 **[Descargar la última versión](https://github.com/IviOlivos18/helloscript-launcher/releases/latest)**
 

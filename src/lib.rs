@@ -1,4 +1,5 @@
 //! Qué proyectos y versiones hay, si son auténticos y cómo se instalan.
+mod system;
 use ed25519_dalek::{Signature, VerifyingKey};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -115,7 +116,7 @@ impl Place {
     /// Lo que toca bajar en este equipo, si toca algo.
     pub fn pending<'a>(&self, m: &'a Manifest) -> Result<Option<&'a Item>, String> { let i = self.installed(); if i.as_ref().is_some_and(|i| !newer(&m.version, &i.version) || i.skip == m.version) { return Ok(None); } match m.files.get(PLATFORM) { Some(f) => Ok(Some(f)), None if i.is_some() => Ok(None), None => Err("Todavía no hay versión para este sistema.".into()) } }
     pub fn install(&self, m: &Manifest, f: &Item, step: &dyn Fn(f32) -> bool) -> Result<(), String> {
-        let file = format!("{}-{}{}", self.app.prefix(), m.version, std::env::consts::EXE_SUFFIX); let to = self.root.join(&file); self.fetch(m, f, &to, step)?;
+        let file = format!("{}-{}{}", self.app.prefix(), m.version, std::env::consts::EXE_SUFFIX); let to = self.root.join(&file); self.fetch(m, f, &to, step)?; self.fetch_icon(m);
         let old = self.installed(); let drop = old.as_ref().and_then(|o| o.before.clone()); self.save(&Installed { version: m.version.clone(), file: file.clone(), before: old.map(|o| (o.version, o.file)), skip: String::new() })?;
         if let Some((_, f)) = drop && f != file && plain_name(&f) { let _ = fs::remove_file(self.root.join(f)); } Ok(())
     }
@@ -140,7 +141,7 @@ impl Place {
     pub fn show(&self) { self.say("mostrar"); }
     /// Pide a la app que guarde y se cierre, y espera a que lo haga. Nunca la mata.
     pub fn close(&self) -> Result<(), String> { if self.say("cerrar").is_none() { return Ok(()); } for _ in 0..75 { std::thread::sleep(Duration::from_millis(200)); if self.running().is_none() { std::thread::sleep(Duration::from_millis(300)); return Ok(()); } } Err(format!("{} no se cerró. Ciérrala y pulsa Reintentar.", self.app.name)) }
-    pub fn start(&self) -> Result<std::process::Child, String> { let i = self.installed().ok_or("No hay nada instalado.")?; let mut c = std::process::Command::new(self.root.join(&i.file)); if let Ok(me) = std::env::current_exe() { c.env(if self.app.id == MAIN { "HZ404_LAUNCHER" } else { "LAUNCHER" }, me); } if self.app.id != MAIN { c.env("LAUNCHER_APP", &self.app.id).env("LAUNCHER_DIR", &self.root).env_remove("HZ404_LAUNCHER"); } if let Some(h) = dirs::home_dir() { c.current_dir(h); } c.spawn().map_err(|e| format!("No se pudo abrir {}: {e}", self.app.name)) }
+    pub fn start(&self) -> Result<std::process::Child, String> { let i = self.installed().ok_or("No hay nada instalado.")?; let mut c = std::process::Command::new(self.program(&i)); c.env_remove("HZ404_LAUNCHER").envs(self.vars()); if let Some(h) = dirs::home_dir() { c.current_dir(h); } c.spawn().map_err(|e| format!("No se pudo abrir {}: {e}", self.app.name)) }
 }
 
 #[cfg(test)]

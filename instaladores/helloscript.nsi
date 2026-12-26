@@ -38,7 +38,7 @@ Section
   WriteRegDWORD HKCU "${QUITAR}" "NoModify" 1
   WriteRegDWORD HKCU "${QUITAR}" "NoRepair" 1
 SectionEnd
-; Quita el launcher y los programas que instaló. La biblioteca, los ajustes y la música de la persona se quedan.
+; Quita solo el launcher. Los proyectos que instaló siguen en «Aplicaciones instaladas», cada uno con su propia desinstalación.
 Section "Uninstall"
   Delete "$INSTDIR\helloscript.exe"
   Delete "$INSTDIR\helloscript.viejo"
@@ -46,16 +46,7 @@ Section "Uninstall"
   Delete "$INSTDIR\Desinstalar.exe"
   RMDir "$INSTDIR"
   Delete "$LOCALAPPDATA\helloscript\catalogo.json"
-  RMDir /r "$LOCALAPPDATA\helloscript\apps"
   RMDir "$LOCALAPPDATA\helloscript"
-  ; Si 404 Hz tiene su propio instalador, se queda.
-  ReadRegStr $0 HKCU "Software\404Hz" "Carpeta"
-  ${If} $0 == ""
-    Delete "$LOCALAPPDATA\404hz-launcher\404Hz-*.exe"
-    Delete "$LOCALAPPDATA\404hz-launcher\instalada.json"
-    Delete "$LOCALAPPDATA\404hz-launcher\abierta.json"
-    RMDir "$LOCALAPPDATA\404hz-launcher"
-  ${EndIf}
   Delete "$SMPROGRAMS\HelloScript Launcher.lnk"
   Delete "$DESKTOP\HelloScript Launcher.lnk"
   DeleteRegKey HKCU "${QUITAR}"
