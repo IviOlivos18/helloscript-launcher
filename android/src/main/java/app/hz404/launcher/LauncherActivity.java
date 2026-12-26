@@ -12,10 +12,14 @@ import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
@@ -37,6 +41,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class LauncherActivity extends Activity {
+    private static final int SEARCH_ID = 0x00ff0001;
     private static final String APK_TYPE = "application/vnd.android.package-archive";
 
     private int coral;
@@ -56,6 +61,8 @@ public final class LauncherActivity extends Activity {
     private LinearLayout selfContainer;
     private LinearLayout projectsContainer;
     private ProjectCard selfCard;
+    private EditText search;
+    private TextView emptySearch;
 
     private Catalog currentCatalog;
     private String downloadingId;
@@ -328,10 +335,45 @@ public final class LauncherActivity extends Activity {
 
         TextView brand = new TextView(this);
         brand.setText("HelloScript Launcher");
-        brand.setTextSize(21);
+        brand.setTextSize(18);
         brand.setTextColor(ink);
         brand.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-        header.addView(brand);
+        header.addView(brand, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView badge = new TextView(this);
+        badge.setText("Android");
+        badge.setTextSize(12);
+        badge.setTextColor(dim);
+        badge.setTypeface(Typeface.MONOSPACE);
+        badge.setPadding(dp(10), dp(4), dp(10), dp(4));
+        badge.setBackground(box(well, line, 12));
+        LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        badgeLp.leftMargin = dp(12);
+        header.addView(badge, badgeLp);
+
+        search = new EditText(this);
+        search.setId(SEARCH_ID); // Con id, Android conserva lo escrito al cambiar el tema.
+        search.setHint("Buscar aplicación…");
+        search.setHintTextColor(dim);
+        search.setTextColor(ink);
+        search.setTextSize(14);
+        search.setTypeface(Typeface.MONOSPACE);
+        search.setSingleLine(true);
+        search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        search.setMinHeight(dp(48));
+        search.setPadding(dp(14), dp(12), dp(14), dp(12));
+        search.setBackground(box(well, line, 12));
+        search.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable s) {
+                filterCards();
+            }
+        });
+        add(content, search, 16);
+        // Para que el teclado no salga solo al abrir.
+        content.setFocusableInTouchMode(true);
 
         selfContainer = new LinearLayout(this);
         selfContainer.setOrientation(LinearLayout.VERTICAL);
@@ -340,6 +382,16 @@ public final class LauncherActivity extends Activity {
         projectsContainer = new LinearLayout(this);
         projectsContainer.setOrientation(LinearLayout.VERTICAL);
         add(content, projectsContainer, 4);
+
+        emptySearch = new TextView(this);
+        emptySearch.setText("No se encontraron aplicaciones.");
+        emptySearch.setTextColor(dim);
+        emptySearch.setTextSize(13);
+        emptySearch.setTypeface(Typeface.MONOSPACE);
+        emptySearch.setGravity(Gravity.CENTER);
+        emptySearch.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        emptySearch.setVisibility(View.GONE);
+        add(content, emptySearch, 24);
 
         setContentView(screen);
     }
@@ -421,6 +473,19 @@ public final class LauncherActivity extends Activity {
             add(projectsContainer, card.root, 16);
             card.bind(stateFor(project.id));
         }
+        filterCards();
+    }
+
+    /** Deja a la vista solo lo que coincide con el buscador. */
+    private void filterCards() {
+        String query = search.getText().toString();
+        boolean any = false;
+        for (ProjectCard card : cards.values()) {
+            boolean match = card.project.matches(query);
+            card.root.setVisibility(match ? View.VISIBLE : View.GONE);
+            any |= match;
+        }
+        emptySearch.setVisibility(any || cards.isEmpty() ? View.GONE : View.VISIBLE);
     }
 
     private void checkAllReleases(Catalog catalog) {

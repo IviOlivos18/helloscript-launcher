@@ -38,4 +38,9 @@ public class CatalogTest {
         Catalog c = Catalog.open(getClass().getResourceAsStream("/catalogo.json").readAllBytes(), Catalog.KEY);
         assertEquals("404hz", c.projects.get(0).id); assertEquals("app.hz404.mobile", c.projects.get(0).packageName); assertEquals("404", c.projects.get(0).mark());
     }
+    @Test public void searchesByNameAndAbout() throws Exception {
+        Project p = Project.read(new JSONObject("{\"id\":\"a\",\"name\":\"404 Hz\",\"about\":\"Tu cabina de Música\",\"repo\":\"https://github.com/IviOlivos18/a\",\"color\":\"8fb8f0\"}"));
+        for (String q : new String[] {"", "  ", "404", " HZ ", "musica", "MÚSICA", "cabina 404"}) assertTrue(q, p.matches(q));
+        for (String q : new String[] {"otra", "404 otra"}) assertFalse(q, p.matches(q));
+    }
 }

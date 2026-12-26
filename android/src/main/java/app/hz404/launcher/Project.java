@@ -5,6 +5,9 @@ import android.content.pm.PackageManager;
 
 import org.json.JSONObject;
 
+import java.text.Normalizer;
+import java.util.Locale;
+
 /** Un proyecto de la lista firmada y, si lo tiene, dónde está su app para Android. */
 final class Project {
     final String id;
@@ -39,6 +42,19 @@ final class Project {
     String mark() {
         String word = name.trim().split("\\s+")[0];
         return word.substring(0, word.offsetByCodePoints(0, Math.min(3, word.codePointCount(0, word.length()))));
+    }
+
+    /** Si el nombre o la descripción contienen todas las palabras, sin mirar mayúsculas ni acentos. */
+    boolean matches(String query) {
+        String text = plain(name + " " + about);
+        for (String word : plain(query).trim().split("\\s+")) {
+            if (!text.contains(word)) return false;
+        }
+        return true;
+    }
+
+    private static String plain(String text) {
+        return Normalizer.normalize(text, Normalizer.Form.NFD).replaceAll("\\p{M}+", "").toLowerCase(Locale.ROOT);
     }
 
     /** La versión instalada en este teléfono, o null. */

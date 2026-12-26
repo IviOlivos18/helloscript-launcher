@@ -10,8 +10,8 @@ android {
         applicationId 'app.hz404.launcher'
         minSdk 26
         targetSdk 34
-        versionCode 10202
-        versionName '1.2.2'
+        versionCode 10203
+        versionName '1.2.3'
     }
     // La misma firma que las versiones ya instaladas, para que se puedan actualizar.
     buildTypes { release { minifyEnabled true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'reglas.pro'; signingConfig signingConfigs.debug } }
