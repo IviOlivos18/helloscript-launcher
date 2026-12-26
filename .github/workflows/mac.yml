@@ -1,0 +1,17 @@
+# Construye el instalador de Mac al empujar la rama «construir-mac» y lo deja en la rama «mac-lista».
+name: Mac
+on: { push: { branches: [construir-mac] } }
+permissions: { contents: write }
+jobs:
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash instaladores/helloscript-mac.sh "$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+      - name: Comprobar que arranca
+        run: |
+          chmod +x salida/helloscript-*; file salida/*; m=$(mktemp -d); hdiutil attach -nobrowse -mountpoint "$m" salida/helloscript-Instalador-Mac.dmg; a="$m/HelloScript Launcher.app"; codesign --verify --deep "$a"
+          "$a/Contents/MacOS/helloscript" & p=$!; sleep 8; if kill -0 $p; then echo "sigue abierto"; kill $p; else echo "se cerró solo"; exit 1; fi
+      - run: |
+          cd salida; git init -q -b mac-lista; git add .; git -c user.name=helloscript -c user.email=actions@users.noreply.github.com commit -qm "Mac ${GITHUB_SHA}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" mac-lista

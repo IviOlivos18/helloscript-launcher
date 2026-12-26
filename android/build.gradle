@@ -1,0 +1,26 @@
+plugins {
+    id 'com.android.application' version '8.9.2'
+}
+
+android {
+    namespace 'app.hz404.launcher'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'app.hz404.launcher'
+        minSdk 26
+        targetSdk 34
+        versionCode 10201
+        versionName '1.2.1'
+    }
+    // La misma firma que las versiones ya instaladas, para que se puedan actualizar.
+    buildTypes { release { minifyEnabled true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'reglas.pro'; signingConfig signingConfigs.debug } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+
+dependencies {
+    implementation 'androidx.core:core:1.15.0'
+    implementation 'com.google.crypto.tink:tink-android:1.18.0'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
+}

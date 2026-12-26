@@ -1,0 +1,4 @@
+{
+  "data": "{\"serial\":1798262214,\"apps\":[{\"id\":\"404hz\",\"name\":\"404 Hz\",\"about\":\"Tu cabina de DJ\",\"repo\":\"https://github.com/IviOlivos18/404hz\",\"color\":\"ff9576\",\"android\":{\"package\":\"app.hz404.mobile\",\"signer\":\"5a13c96dc5ae0c5a18da421e9a545382fb954b187b03b5c31ba9b66cc4905065\",\"tag\":\"android\",\"prefix\":\"404Hz-Android-\"}}],\"phone\":{\"id\":\"helloscript\",\"name\":\"HelloScript Launcher\",\"about\":\"\",\"repo\":\"https://github.com/IviOlivos18/helloscript-launcher\",\"color\":\"ff9576\",\"android\":{\"package\":\"app.hz404.launcher\",\"signer\":\"5a13c96dc5ae0c5a18da421e9a545382fb954b187b03b5c31ba9b66cc4905065\",\"tag\":\"latest\",\"prefix\":\"helloscript-Android-\"}}}",
+  "sig": "1771ac621980b94452b4aa6d011ef9a0d0be7a6ee9e20e4786957f28d3f4b6eecaf2000b8d3baef4ef470dd4fe90026a610eac7e560800712f27bd1f8ae9770c"
+}

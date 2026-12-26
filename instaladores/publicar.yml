@@ -1,0 +1,14 @@
+# Viaja en la rama «publicar» junto a los archivos ya firmados y los convierte en una versión de Releases.
+name: Publicar
+on: { push: { branches: [publicar] } }
+permissions: { contents: write }
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    env: { GH_TOKEN: '${{ github.token }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          v=v$(cat version.txt)
+          if gh release view "$v" >/dev/null 2>&1; then gh release upload "$v" archivos/* --clobber
+          else gh release create "$v" archivos/* --target main --title "HelloScript Launcher ${v#v}" --notes-file notas.md --latest; fi

@@ -1,0 +1,6 @@
+[
+  { "id": "404hz", "name": "404 Hz", "about": "Tu cabina de DJ", "repo": "https://github.com/IviOlivos18/404hz", "color": "ff9576",
+    "android": { "package": "app.hz404.mobile", "signer": "5a13c96dc5ae0c5a18da421e9a545382fb954b187b03b5c31ba9b66cc4905065", "tag": "android", "prefix": "404Hz-Android-" } },
+  { "id": "helloscript", "name": "HelloScript Launcher", "about": "", "repo": "https://github.com/IviOlivos18/helloscript-launcher", "color": "ff9576",
+    "android": { "package": "app.hz404.launcher", "signer": "5a13c96dc5ae0c5a18da421e9a545382fb954b187b03b5c31ba9b66cc4905065", "tag": "latest", "prefix": "helloscript-Android-" } }
+]
